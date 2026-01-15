@@ -1,9 +1,6 @@
-
-const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
-
 export async function generateRoast(attemptCount: number): Promise<string> {
   try {
-    const response = await fetch('/api/generate-roast', {
+    const response = await fetch('https://blank-production-007d.up.railway.app/api/generate-roast', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -16,13 +13,12 @@ export async function generateRoast(attemptCount: number): Promise<string> {
   } catch (error) {
     console.error('Error generating roast:', error);
     const fallbacks = [
-      "weak",
-      "pathetic",
-      "embarrassing",
-      "commitment issues much",
-      "your ancestors are disappointed",
-      "this is why you dont finish things",
-      "cant even sit still for 5 minutes",
+      "weak move honestly",
+      "cant even last five minutes",
+      "commitment issues showing",
+      "quitting is your brand",
+      "your phone has better focus",
+      "gave up before you started",
     ];
     return fallbacks[attemptCount % fallbacks.length];
   }

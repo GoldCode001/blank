@@ -193,19 +193,40 @@ function BailButton() {
   const [position, setPosition] = useState({ x: 50, y: 80 });
   const [attemptCount, setAttemptCount] = useState(0);
   const [currentRoast, setCurrentRoast] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [roastQueue, setRoastQueue] = useState<string[]>([]);
 
-  const handleInteraction = async () => {
+  // preload roasts when component mounts
+  useEffect(() => {
+    const preloadRoasts = async () => {
+      const roasts = [];
+      for (let i = 1; i <= 5; i++) {
+        const roast = await generateRoast(i);
+        roasts.push(roast);
+      }
+      setRoastQueue(roasts);
+    };
+    preloadRoasts();
+  }, []);
+
+  const handleInteraction = () => {
     setPosition(getRandomPosition());
     const newCount = attemptCount + 1;
     setAttemptCount(newCount);
     
-    // generate new roast
-    if (!isGenerating) {
-      setIsGenerating(true);
-      const roast = await generateRoast(newCount);
-      setCurrentRoast(roast);
-      setIsGenerating(false);
+    // use preloaded roast if available
+    if (roastQueue.length > 0) {
+      setCurrentRoast(roastQueue[0]);
+      setRoastQueue(prev => prev.slice(1));
+      
+      // preload next roast in background
+      generateRoast(newCount + 5).then(roast => {
+        setRoastQueue(prev => [...prev, roast]);
+      });
+    } else {
+      // fallback if queue is empty (shouldn't happen)
+      generateRoast(newCount).then(roast => {
+        setCurrentRoast(roast);
+      });
     }
   };
 
@@ -272,7 +293,7 @@ function BailButton() {
               letterSpacing: 1,
               fontStyle: 'italic',
             }}>
-              {isGenerating ? '...' : currentRoast}
+              {roastQueue.length === 0 && !currentRoast ? '...' : currentRoast}
             </span>
           </div>
         )}
@@ -300,7 +321,7 @@ function BailButton() {
       {attemptCount > 0 && currentRoast && (
         <View style={styles.roastContainer}>
           <Text style={styles.roastText}>
-            {isGenerating ? '...' : currentRoast}
+            {roastQueue.length === 0 && !currentRoast ? '...' : currentRoast}
           </Text>
         </View>
       )}
