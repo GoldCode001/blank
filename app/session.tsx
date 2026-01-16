@@ -1,8 +1,10 @@
+import { useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { generateRoast } from '../utils/roastGenerator';
-import { addSession, canStartFreeSession, getUserData } from '../utils/storage';
+import { canStartFreeSession, getUserData } from '../utils/storage';
+import { supabase } from '../utils/supabase';
 
 export default function Session() {
   const router = useRouter();
@@ -62,13 +64,54 @@ export default function Session() {
 
   const handleSessionEnd = async () => {
     setIsInSession(false);
-    await addSession(selectedDuration, note);
-    if (isPremium) {
-      setShowNoteInput(true);
-    } else {
-      router.replace('/');
+    
+    // get user id from clerk
+    const { user } = useUser();
+    if (!user) return;
+    
+    // get user's supabase id
+    const { data: userData } = await supabase
+        .from('users')
+        .select('id')
+        .eq('clerk_user_id', user.id)
+        .single();
+    
+    if (userData) {
+        // save session
+        await supabase
+        .from('sessions')
+        .insert({
+            user_id: userData.id,
+            duration_seconds: selectedDuration,
+            note: note || null,
+        });
+        
+        // update stats
+        const { data: stats } = await supabase
+        .from('user_stats')
+        .select('*')
+        .eq('user_id', userData.id)
+        .single();
+        
+        if (stats) {
+        await supabase
+            .from('user_stats')
+            .update({
+            total_sessions: stats.total_sessions + 1,
+            total_minutes: stats.total_minutes + Math.floor(selectedDuration / 60),
+            last_session_date: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            })
+            .eq('user_id', userData.id);
+        }
     }
-  };
+    
+    if (isPremium) {
+        setShowNoteInput(true);
+    } else {
+        router.replace('/');
+    }
+    };
 
   const handleSaveNote = async () => {
     setShowNoteInput(false);
@@ -194,13 +237,14 @@ function BailButton() {
   const [attemptCount, setAttemptCount] = useState(0);
   const [currentRoast, setCurrentRoast] = useState('');
   const [roastQueue, setRoastQueue] = useState<string[]>([]);
+  const { user } = useUser();
+  const firstName = user?.firstName || user?.username || 'friend';
 
-  // preload roasts when component mounts
   useEffect(() => {
     const preloadRoasts = async () => {
       const roasts = [];
       for (let i = 1; i <= 5; i++) {
-        const roast = await generateRoast(i);
+        const roast = await generateRoast(i, firstName);
         roasts.push(roast);
       }
       setRoastQueue(roasts);
@@ -218,13 +262,12 @@ function BailButton() {
       setCurrentRoast(roastQueue[0]);
       setRoastQueue(prev => prev.slice(1));
       
-      // preload next roast in background
-      generateRoast(newCount + 5).then(roast => {
+      // preload next roast with user's name
+      generateRoast(newCount + 5, firstName).then(roast => {
         setRoastQueue(prev => [...prev, roast]);
       });
     } else {
-      // fallback if queue is empty (shouldn't happen)
-      generateRoast(newCount).then(roast => {
+      generateRoast(newCount, firstName).then(roast => {
         setCurrentRoast(roast);
       });
     }

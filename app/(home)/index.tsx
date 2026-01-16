@@ -1,22 +1,63 @@
+import { supabase } from '@/utils/supabase';
+import { useClerk, useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { getUserData, UserData } from '../utils/storage';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { UserData } from '../../utils/storage';
 
 export default function Index() {
+  const { isSignedIn, isLoaded, user } = useUser();
+  const { signOut } = useClerk();
   const router = useRouter();
   const [userData, setUserData] = useState<UserData | null>(null);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (isLoaded && !isSignedIn) {
+      router.replace('/auth');
+    } else if (isLoaded && isSignedIn) {
+      loadData();
+    }
+  }, [isLoaded, isSignedIn]);
 
   const loadData = async () => {
-    const data = await getUserData();
-    setUserData(data);
-    setHasCompletedOnboarding(data.totalSessions > 0);
+    
+    if (!user) return;
+
+    // get user data from supabase
+    const { data: userData } = await supabase
+      .from('users')
+      .select('*, user_stats(*)')
+      .eq('clerk_user_id', user.id)
+      .single();
+
+    if (userData && userData.user_stats) {
+      setUserData({
+        isPremium: userData.is_premium,
+        currentStreak: userData.user_stats.current_streak,
+        totalSessions: userData.user_stats.total_sessions,
+        totalMinutes: userData.user_stats.total_minutes,
+        longestStreak: userData.user_stats.longest_streak || 0,
+        lastSessionDate: userData.user_stats.last_session_date || new Date().toISOString(),
+        freeSessionsThisWeek: 0,
+        weekStartDate: new Date().toISOString(),
+        sessions: [],
+      });
+      setHasCompletedOnboarding(userData.user_stats.total_sessions > 0);
+    }
   };
+
+  if (!isLoaded) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.loadingText}>loading...</Text>
+      </View>
+    );
+  }
+
+  if (!isSignedIn) {
+    return null;
+  }
 
   const handleStart = () => {
     if (hasCompletedOnboarding) {
@@ -29,7 +70,19 @@ export default function Index() {
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>blank</Text>
+        <View style={styles.header}>
+          <Text style={styles.title}>blank</Text>
+          <TouchableOpacity 
+            style={styles.logoutButton}
+            onPress={async () => {
+              await signOut();
+              router.replace('/(auth)/sign-up');
+            }}
+          >
+            <Text style={styles.logoutText}>logout</Text>
+          </TouchableOpacity>
+        </View>
+        
         <Text style={styles.subtitle}>
           {hasCompletedOnboarding
             ? 'ready for nothing?'
@@ -96,6 +149,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     alignItems: 'center',
   },
+  loadingText: {
+    color: '#666',
+    fontSize: 16,
+    letterSpacing: 1,
+  },
   title: {
     fontSize: 64,
     fontWeight: '200',
@@ -123,18 +181,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 16,
     alignItems: 'center',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 4px 24px rgba(0, 0, 0, 0.2)',
-        backdropFilter: 'blur(10px)',
-      },
-      default: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 12,
-      },
-    }),
   },
   statValue: {
     fontSize: 28,
@@ -156,17 +202,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     marginBottom: 16,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 8px 32px rgba(255, 255, 255, 0.1)',
-      },
-      default: {
-        shadowColor: '#fff',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 16,
-      },
-    }),
   },
   buttonText: {
     color: '#000',
@@ -182,18 +217,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     marginBottom: 16,
-    ...Platform.select({
-      web: {
-        boxShadow: '0 4px 24px rgba(0, 0, 0, 0.2)',
-        backdropFilter: 'blur(10px)',
-      },
-      default: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 12,
-      },
-    }),
   },
   secondaryButtonText: {
     color: '#fff',
@@ -209,5 +232,24 @@ const styles = StyleSheet.create({
     color: '#666',
     fontSize: 14,
     letterSpacing: 1,
+  },
+  header: {
+  width: '100%',
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  marginBottom: 8,
+  },
+  logoutButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 12,
+  },
+  logoutText: {
+    color: '#666',
+    fontSize: 12,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
   },
 });

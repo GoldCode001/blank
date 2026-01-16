@@ -1,11 +1,11 @@
-export async function generateRoast(attemptCount: number): Promise<string> {
+export async function generateRoast(attemptCount: number, userName?: string): Promise<string> {
   try {
     const response = await fetch('https://blank-production-007d.up.railway.app/api/generate-roast', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ attemptCount }),
+      body: JSON.stringify({ attemptCount, userName }),
     });
 
     const data = await response.json();
